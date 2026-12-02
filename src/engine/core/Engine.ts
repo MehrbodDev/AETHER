@@ -1,3 +1,10 @@
+import { PerformanceMonitor } from "./PerformanceMonitor";
+
+import type {
+  PerformanceListener,
+  PerformanceSnapshot,
+} from "../types/performance";
+
 import type {
   EngineOptions,
   EngineStatus,
@@ -28,6 +35,7 @@ export class Engine {
   private readonly renderer?: GraphicsRenderer;
   private readonly maxDeltaSeconds: number;
   private readonly onError?: EngineOptions["onError"];
+  private readonly performanceMonitor: PerformanceMonitor;
 
   constructor(options: EngineOptions) {
     this.scheduler = options.scheduler ?? browserScheduler;
@@ -36,6 +44,9 @@ export class Engine {
     this.renderer = options.renderer;
     this.maxDeltaSeconds = options.maxDeltaSeconds ?? 0.05;
     this.onError = options.onError;
+    this.performanceMonitor = new PerformanceMonitor(
+      options.performanceMonitor,
+    );
 
     if (!Number.isFinite(this.maxDeltaSeconds) || this.maxDeltaSeconds <= 0) {
       throw new RangeError("maxDeltaSeconds must be a positive finite number.");
@@ -50,6 +61,14 @@ export class Engine {
 
   getState(): EngineStatus {
     return this.status;
+  }
+
+  getPerformanceSnapshot(): Readonly<PerformanceSnapshot> {
+    return this.performanceMonitor.getSnapshot();
+  }
+
+  subscribePerformance(listener: PerformanceListener): () => void {
+    return this.performanceMonitor.subscribe(listener);
   }
 
   initialize(canvas?: HTMLCanvasElement): void {
@@ -80,6 +99,7 @@ export class Engine {
       throw new Error(`Cannot start engine from "${this.status}" state.`);
     }
 
+    this.performanceMonitor.reset();
     this.status = "running";
     this.lastTimestamp = null;
     this.scheduleNextFrame();
@@ -92,6 +112,7 @@ export class Engine {
 
     this.cancelScheduledFrame();
     this.lastTimestamp = null;
+    this.performanceMonitor.reset();
     this.status = "paused";
   }
 
@@ -100,6 +121,7 @@ export class Engine {
       throw new Error(`Cannot resume engine from "${this.status}" state.`);
     }
 
+    this.performanceMonitor.reset();
     this.status = "running";
     this.lastTimestamp = null;
     this.scheduleNextFrame();
@@ -114,6 +136,7 @@ export class Engine {
 
     this.cancelScheduledFrame();
     this.lastTimestamp = null;
+    this.performanceMonitor.reset();
     this.status = "stopped";
   }
 
@@ -126,6 +149,7 @@ export class Engine {
     this.lastTimestamp = null;
     this.status = "disposed";
 
+    this.performanceMonitor.dispose();
     this.renderer?.dispose();
   }
 
@@ -155,6 +179,8 @@ export class Engine {
     this.lastTimestamp = timestamp;
 
     try {
+      this.performanceMonitor.recordFrame(timestamp);
+
       this.updateCallback(deltaSeconds, timestamp);
 
       if (this.renderer) {

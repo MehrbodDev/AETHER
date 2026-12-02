@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+
 import { Engine } from "../../engine/core/Engine";
+
 import type { FrameCallback, FrameScheduler } from "../../engine/types/engine";
 
 class TestScheduler implements FrameScheduler {
@@ -210,5 +212,190 @@ describe("Engine", () => {
           maxDeltaSeconds: 0,
         }),
     ).toThrow(RangeError);
+  });
+
+  it("starts with a warming performance snapshot", () => {
+    const engine = new Engine({
+      update: vi.fn(),
+      scheduler: new TestScheduler(),
+    });
+
+    expect(engine.getPerformanceSnapshot()).toMatchObject({
+      fps: 0,
+      frameTimeMs: 0,
+      averageFrameTimeMs: 0,
+      frameCount: 0,
+      targetFps: 60,
+      status: "warming",
+    });
+  });
+
+  it("records frame performance through the engine loop", () => {
+    const scheduler = new TestScheduler();
+
+    const engine = new Engine({
+      update: vi.fn(),
+      scheduler,
+    });
+
+    engine.initialize();
+    engine.start();
+
+    scheduler.step(1000);
+
+    expect(engine.getPerformanceSnapshot()).toMatchObject({
+      fps: 0,
+      frameTimeMs: 0,
+      frameCount: 1,
+      status: "warming",
+    });
+
+    scheduler.step(1016);
+
+    expect(engine.getPerformanceSnapshot()).toMatchObject({
+      fps: 62.5,
+      frameTimeMs: 16,
+      averageFrameTimeMs: 16,
+      frameCount: 2,
+      status: "good",
+    });
+  });
+
+  it("publishes performance snapshots to subscribers", () => {
+    const scheduler = new TestScheduler();
+    const listener = vi.fn();
+
+    const engine = new Engine({
+      update: vi.fn(),
+      scheduler,
+    });
+
+    const unsubscribe = engine.subscribePerformance(listener);
+
+    engine.initialize();
+    engine.start();
+
+    scheduler.step(1000);
+    scheduler.step(1016);
+
+    expect(listener).toHaveBeenCalled();
+    expect(listener).toHaveBeenLastCalledWith(engine.getPerformanceSnapshot());
+
+    unsubscribe();
+
+    listener.mockClear();
+
+    scheduler.step(1032);
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("uses custom performance monitor options", () => {
+    const scheduler = new TestScheduler();
+
+    const engine = new Engine({
+      update: vi.fn(),
+      scheduler,
+      performanceMonitor: {
+        sampleSize: 2,
+        targetFps: 120,
+        degradedFps: 60,
+      },
+    });
+
+    engine.initialize();
+    engine.start();
+
+    scheduler.step(1000);
+    scheduler.step(1016);
+
+    expect(engine.getPerformanceSnapshot()).toMatchObject({
+      targetFps: 120,
+      fps: 62.5,
+      status: "degraded",
+    });
+  });
+
+  it("resets performance measurements when paused", () => {
+    const scheduler = new TestScheduler();
+
+    const engine = new Engine({
+      update: vi.fn(),
+      scheduler,
+    });
+
+    engine.initialize();
+    engine.start();
+
+    scheduler.step(1000);
+    scheduler.step(1016);
+
+    expect(engine.getPerformanceSnapshot().frameCount).toBe(2);
+
+    engine.pause();
+
+    expect(engine.getPerformanceSnapshot()).toMatchObject({
+      fps: 0,
+      frameTimeMs: 0,
+      frameCount: 0,
+      status: "warming",
+    });
+  });
+
+  it("starts a fresh performance measurement after resume", () => {
+    const scheduler = new TestScheduler();
+
+    const engine = new Engine({
+      update: vi.fn(),
+      scheduler,
+    });
+
+    engine.initialize();
+    engine.start();
+
+    scheduler.step(1000);
+    scheduler.step(1016);
+
+    engine.pause();
+    engine.resume();
+
+    scheduler.step(5000);
+
+    expect(engine.getPerformanceSnapshot()).toMatchObject({
+      fps: 0,
+      frameTimeMs: 0,
+      frameCount: 1,
+      status: "warming",
+    });
+
+    scheduler.step(5016);
+
+    expect(engine.getPerformanceSnapshot()).toMatchObject({
+      fps: 62.5,
+      frameTimeMs: 16,
+      frameCount: 2,
+      status: "good",
+    });
+  });
+
+  it("disposes the performance monitor with the engine", () => {
+    const scheduler = new TestScheduler();
+
+    const engine = new Engine({
+      update: vi.fn(),
+      scheduler,
+    });
+
+    engine.initialize();
+    engine.start();
+    engine.dispose();
+
+    expect(() => engine.getPerformanceSnapshot()).toThrow(
+      "PerformanceMonitor has been disposed.",
+    );
+
+    expect(() => engine.subscribePerformance(vi.fn())).toThrow(
+      "PerformanceMonitor has been disposed.",
+    );
   });
 });

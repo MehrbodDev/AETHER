@@ -17,6 +17,7 @@ import {
 } from "./engine/types/settings";
 import { WorldManager } from "./engine/world/WorldManager";
 import { defaultWorlds } from "./engine/world/defaultWorlds";
+import type { PerformanceSnapshot } from "./engine/types/performance";
 
 import "./App.css";
 
@@ -74,6 +75,15 @@ function App() {
 
   const [statusStore] = useState(createStatusStore);
   const [settingsStore] = useState(() => new SettingsStore());
+  const [performanceSnapshot, setPerformanceSnapshot] =
+    useState<Readonly<PerformanceSnapshot>>({
+      fps: 0,
+      frameTimeMs: 0,
+      averageFrameTimeMs: 0,
+      frameCount: 0,
+      targetFps: 60,
+      status: "warming",
+    });
 
   const engineStatus = useSyncExternalStore(
     statusStore.subscribe,
@@ -143,6 +153,7 @@ function App() {
     let engine: Engine | null = null;
     let resizeObserver: ResizeObserver | null = null;
     let unsubscribeSettings: (() => void) | null = null;
+    let unsubscribePerformance: (() => void) | null = null;
     let activeTouchPointerId: number | null = null;
 
     const clearPointer = (): void => {
@@ -334,6 +345,26 @@ function App() {
 
       engineRef.current = engine;
 
+      setPerformanceSnapshot(engine.getPerformanceSnapshot());
+
+      let lastPerformanceUpdate = 0;
+      let lastPerformanceStatus: PerformanceSnapshot["status"] = "warming";
+
+      unsubscribePerformance = engine.subscribePerformance((snapshot) => {
+        const now = performance.now();
+        const statusChanged = snapshot.status !== lastPerformanceStatus;
+
+        if (
+          statusChanged ||
+          snapshot.frameCount === 0 ||
+          now - lastPerformanceUpdate >= 250
+        ) {
+          lastPerformanceUpdate = now;
+          lastPerformanceStatus = snapshot.status;
+          setPerformanceSnapshot(snapshot);
+        }
+      });
+
       engine.initialize(canvas);
 
       resizeCanvas();
@@ -352,6 +383,9 @@ function App() {
     } catch {
       unsubscribeSettings?.();
       unsubscribeSettings = null;
+
+      unsubscribePerformance?.();
+      unsubscribePerformance = null;
 
       removePointerListeners();
 
@@ -372,6 +406,7 @@ function App() {
       resizeObserver?.disconnect();
 
       unsubscribeSettings?.();
+      unsubscribePerformance?.();
 
       removePointerListeners();
       window.removeEventListener("resize", resizeCanvas);
@@ -473,6 +508,46 @@ function App() {
               <span className="toggle-indicator" />
               {engineStatus === "PAUSED" ? "RESUME ENGINE" : "PAUSE ENGINE"}
             </button>
+          </div>
+
+          <div
+            className="performance-panel"
+            aria-label="Engine performance"
+            aria-live="off"
+          >
+            <div className="performance-heading">
+              <span>REAL-TIME PERFORMANCE</span>
+              <span
+                className={`performance-status performance-${performanceSnapshot.status}`}
+                role="status"
+              >
+                {performanceSnapshot.status.toUpperCase()}
+              </span>
+            </div>
+
+            <div className="performance-metrics">
+              <div className="performance-metric">
+                <span className="performance-value">
+                  {performanceSnapshot.fps.toFixed(0)}
+                </span>
+                <span className="performance-label">FPS</span>
+              </div>
+
+              <div className="performance-metric">
+                <span className="performance-value">
+                  {performanceSnapshot.frameTimeMs.toFixed(1)}
+                  <span className="performance-unit"> ms</span>
+                </span>
+                <span className="performance-label">FRAME TIME</span>
+              </div>
+
+              <div className="performance-metric">
+                <span className="performance-value">
+                  {performanceSnapshot.targetFps}
+                </span>
+                <span className="performance-label">TARGET FPS</span>
+              </div>
+            </div>
           </div>
 
           <div className="controls-grid">

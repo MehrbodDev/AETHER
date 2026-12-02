@@ -9,7 +9,6 @@ const DEFAULT_OPTIONS = {
   sampleSize: 60,
   targetFps: 60,
   degradedFps: 45,
-  criticalFps: 30,
 } as const;
 
 export class PerformanceMonitor {
@@ -17,7 +16,7 @@ export class PerformanceMonitor {
 
   private readonly targetFps: number;
 
-  private readonly criticalFps: number;
+  private readonly degradedFps: number;
 
   private readonly frameTimes: number[] = [];
 
@@ -43,7 +42,7 @@ export class PerformanceMonitor {
 
     this.sampleSize = config.sampleSize;
     this.targetFps = config.targetFps;
-    this.criticalFps = config.criticalFps;
+    this.degradedFps = config.degradedFps;
 
     this.snapshot = this.createSnapshot(0, 0, 0, "warming");
   }
@@ -164,7 +163,7 @@ export class PerformanceMonitor {
       return "good";
     }
 
-    if (fps >= this.criticalFps) {
+    if (fps >= this.degradedFps) {
       return "degraded";
     }
 
@@ -210,13 +209,11 @@ export class PerformanceMonitor {
 
     if (
       !Number.isFinite(options.degradedFps) ||
-      !Number.isFinite(options.criticalFps) ||
-      options.criticalFps <= 0 ||
-      options.degradedFps <= options.criticalFps ||
-      options.degradedFps > options.targetFps
+      options.degradedFps <= 0 ||
+      options.degradedFps >= options.targetFps
     ) {
       throw new RangeError(
-        "FPS thresholds must satisfy: 0 < critical < degraded <= target.",
+        "Degraded FPS must be positive and lower than target FPS.",
       );
     }
   }

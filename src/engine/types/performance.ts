@@ -13,7 +13,6 @@ export interface PerformanceMonitorOptions {
   sampleSize?: number;
   targetFps?: number;
   degradedFps?: number;
-  criticalFps?: number;
 }
 
 export type PerformanceListener = (

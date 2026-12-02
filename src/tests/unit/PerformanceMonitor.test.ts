@@ -84,6 +84,34 @@ describe("PerformanceMonitor", () => {
     expect(snapshot.status).toBe("critical");
   });
 
+  it("uses the configured degraded FPS threshold", () => {
+    const monitor = new PerformanceMonitor({
+      targetFps: 60,
+      degradedFps: 50,
+    });
+
+    monitor.recordFrame(0);
+
+    const snapshot = monitor.recordFrame(22);
+
+    expect(snapshot.fps).toBeCloseTo(45.45, 1);
+    expect(snapshot.status).toBe("critical");
+  });
+
+  it("classifies FPS at the degraded threshold correctly", () => {
+    const monitor = new PerformanceMonitor({
+      targetFps: 60,
+      degradedFps: 50,
+    });
+
+    monitor.recordFrame(0);
+
+    const snapshot = monitor.recordFrame(20);
+
+    expect(snapshot.fps).toBe(50);
+    expect(snapshot.status).toBe("degraded");
+  });
+
   it("uses a configurable sample size", () => {
     const monitor = new PerformanceMonitor({
       sampleSize: 2,
@@ -218,11 +246,23 @@ describe("PerformanceMonitor", () => {
   it("rejects invalid FPS thresholds", () => {
     expect(() => new PerformanceMonitor({ targetFps: 0 })).toThrow(RangeError);
 
+    expect(() => new PerformanceMonitor({ degradedFps: 0 })).toThrow(
+      RangeError,
+    );
+
     expect(
       () =>
         new PerformanceMonitor({
-          criticalFps: 45,
-          degradedFps: 30,
+          targetFps: 60,
+          degradedFps: 60,
+        }),
+    ).toThrow(RangeError);
+
+    expect(
+      () =>
+        new PerformanceMonitor({
+          targetFps: 60,
+          degradedFps: 61,
         }),
     ).toThrow(RangeError);
   });
