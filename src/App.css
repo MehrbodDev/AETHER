@@ -1,0 +1,271 @@
+.aether-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  isolation: isolate;
+}
+
+.topbar {
+  height: 76px;
+  padding: 0 6vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-subtle);
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-primary);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+}
+
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 17px;
+}
+
+.system-status,
+.version-label,
+.eyebrow,
+.engine-state,
+.visual-label,
+.hero-footer,
+.footer {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.system-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-muted);
+}
+
+.status-indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: background 180ms ease, box-shadow 180ms ease;
+}
+
+.status-online {
+  background: #8cdbb5;
+  box-shadow: 0 0 12px #8cdbb588;
+}
+
+.status-paused {
+  background: #e7bd72;
+  box-shadow: 0 0 10px #e7bd7266;
+}
+
+.status-error {
+  background: #ed777f;
+  box-shadow: 0 0 10px #ed777f66;
+}
+
+.version-label {
+  color: var(--text-muted);
+}
+
+.hero-section {
+  flex: 1;
+  min-height: 620px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 70px 12vw 100px;
+}
+
+.hero-content {
+  position: relative;
+  z-index: 1;
+  max-width: 560px;
+}
+
+.eyebrow {
+  color: var(--accent);
+  margin: 0 0 30px;
+}
+
+.hero-content h1 {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: clamp(64px, 9vw, 116px);
+  font-weight: 400;
+  line-height: 0.96;
+  letter-spacing: -0.075em;
+}
+
+.hero-content h1 span {
+  color: var(--accent);
+}
+
+.hero-description {
+  max-width: 390px;
+  margin-top: 30px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.9;
+}
+
+.engine-state {
+  margin-top: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+}
+
+.engine-state-line {
+  width: 26px;
+  height: 1px;
+  background: var(--accent);
+}
+
+.engine-state-value {
+  color: var(--text-muted);
+}
+
+.engine-state-online {
+  color: #8cdbb5;
+}
+
+.engine-state-paused {
+  color: #e7bd72;
+}
+
+.engine-state-error {
+  color: #ed777f;
+}
+
+.visual-stage {
+  position: absolute;
+  width: min(48vw, 620px);
+  aspect-ratio: 1;
+  right: 3vw;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  opacity: 0.88;
+  overflow: hidden;
+  mask-image: radial-gradient(circle, black 45%, transparent 76%);
+  -webkit-mask-image: radial-gradient(
+    circle,
+    black 45%,
+    transparent 76%
+  );
+}
+
+.visual-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.visual-label {
+  position: absolute;
+  bottom: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #a99bd2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hero-footer {
+  position: absolute;
+  bottom: 34px;
+  left: 6vw;
+  right: 6vw;
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+}
+
+.footer {
+  min-height: 54px;
+  padding: 0 6vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    height: 64px;
+    padding: 0 22px;
+  }
+
+  .version-label {
+    display: none;
+  }
+
+  .system-status {
+    font-size: 8px;
+  }
+
+  .hero-section {
+    min-height: 680px;
+    align-items: flex-start;
+    padding: 110px 26px 100px;
+  }
+
+  .hero-content h1 {
+    font-size: clamp(66px, 16vw, 100px);
+  }
+
+  .visual-stage {
+    width: min(100vw, 620px);
+    right: -25vw;
+    top: 65%;
+    opacity: 0.58;
+  }
+
+  .hero-footer {
+    left: 26px;
+    right: 26px;
+    font-size: 8px;
+  }
+
+  .footer {
+    padding: 18px 22px;
+    gap: 12px;
+    font-size: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
