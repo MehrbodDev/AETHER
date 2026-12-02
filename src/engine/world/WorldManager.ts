@@ -1,11 +1,11 @@
-import type {
-  GraphicsRenderContext,
-} from "../graphics/GraphicsBackend";
+import type { GraphicsRenderContext } from "../graphics/GraphicsBackend";
+import type { EngineSettings } from "../types/settings";
 
 import type {
   World,
   WorldDefinition,
   WorldId,
+  WorldPointer,
 } from "../types/world";
 
 interface ActiveWorld {
@@ -115,6 +115,31 @@ export class WorldManager {
     }
 
     this.activeWorld?.instance.render?.(context);
+  }
+
+  setPointer(pointer: WorldPointer | null): void {
+    this.assertNotDisposed();
+
+    if (
+      pointer !== null &&
+      (!Number.isFinite(pointer.x) || !Number.isFinite(pointer.y))
+    ) {
+      throw new RangeError("Pointer coordinates must be finite.");
+    }
+
+    this.activeWorld?.instance.setPointer?.(
+      pointer === null
+        ? null
+        : {
+            x: pointer.x,
+            y: pointer.y,
+          },
+    );
+  }
+
+  setSettings(settings: Readonly<EngineSettings>): void {
+    this.assertNotDisposed();
+    this.activeWorld?.instance.setSettings?.(settings);
   }
 
   getActiveWorldId(): WorldId | null {

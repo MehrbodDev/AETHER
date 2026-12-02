@@ -1,4 +1,5 @@
 import type { GraphicsRenderContext } from "../graphics/GraphicsBackend";
+import type { ColorPalette } from "../types/settings";
 
 export interface ParticleSystemOptions {
   readonly count?: number;
@@ -16,9 +17,26 @@ export interface ParticleSystemSnapshot {
 const DEFAULT_PARTICLE_COUNT = 240;
 const DEFAULT_SPEED = 1;
 
+const MIN_DENSITY = 0.25;
+const MAX_DENSITY = 2;
+
+const POINTER_RADIUS = 150;
+const POINTER_FORCE = 180;
+const GOLDEN_ANGLE = 2.399963229728653;
+
+const COLOR_PALETTES: Record<ColorPalette, readonly string[]> = {
+  nebula: ["#829cff", "#a58bff", "#65c8ff", "#d1a2ff", "#ffffff"],
+  aurora: ["#7df0c8", "#6ed6ff", "#a2a0ff", "#d7a7ff", "#f4ffff"],
+  monochrome: ["#ffffff", "#d8dce8", "#aeb6c8", "#858fa6", "#f5f5f5"],
+  solar: ["#ffd166", "#ff9f68", "#ff7b7b", "#f4d35e", "#fff3c4"],
+};
+
 export class ParticleSystem {
-  private readonly count: number;
-  private readonly speed: number;
+  private readonly baseCount: number;
+  private readonly capacity: number;
+  private speed: number;
+  private brightness = 1;
+  private palette: ColorPalette = "nebula";
   private readonly random: () => number;
 
   private readonly x: Float32Array;
@@ -30,25 +48,22 @@ export class ParticleSystem {
   private readonly maxLife: Float32Array;
   private readonly colorIndex: Uint8Array;
 
+  private activeCount: number;
+
   private width = 0;
   private height = 0;
   private initialized = false;
   private disposed = false;
 
-  private static readonly COLORS = [
-    "#829cff",
-    "#a58bff",
-    "#65c8ff",
-    "#d1a2ff",
-    "#ffffff",
-  ] as const;
+  private pointerX: number | null = null;
+  private pointerY: number | null = null;
 
   constructor(options: ParticleSystemOptions = {}) {
-    this.count = options.count ?? DEFAULT_PARTICLE_COUNT;
+    this.baseCount = options.count ?? DEFAULT_PARTICLE_COUNT;
     this.speed = options.speed ?? DEFAULT_SPEED;
     this.random = options.random ?? Math.random;
 
-    if (!Number.isInteger(this.count) || this.count <= 0) {
+    if (!Number.isInteger(this.baseCount) || this.baseCount <= 0) {
       throw new RangeError("Particle count must be a positive integer.");
     }
 
@@ -56,14 +71,17 @@ export class ParticleSystem {
       throw new RangeError("Particle speed must be non-negative and finite.");
     }
 
-    this.x = new Float32Array(this.count);
-    this.y = new Float32Array(this.count);
-    this.velocityX = new Float32Array(this.count);
-    this.velocityY = new Float32Array(this.count);
-    this.radius = new Float32Array(this.count);
-    this.life = new Float32Array(this.count);
-    this.maxLife = new Float32Array(this.count);
-    this.colorIndex = new Uint8Array(this.count);
+    this.capacity = this.baseCount * MAX_DENSITY;
+    this.activeCount = this.baseCount;
+
+    this.x = new Float32Array(this.capacity);
+    this.y = new Float32Array(this.capacity);
+    this.velocityX = new Float32Array(this.capacity);
+    this.velocityY = new Float32Array(this.capacity);
+    this.radius = new Float32Array(this.capacity);
+    this.life = new Float32Array(this.capacity);
+    this.maxLife = new Float32Array(this.capacity);
+    this.colorIndex = new Uint8Array(this.capacity);
   }
 
   initialize(width: number, height: number): void {
@@ -77,7 +95,7 @@ export class ParticleSystem {
     this.width = width;
     this.height = height;
 
-    for (let index = 0; index < this.count; index += 1) {
+    for (let index = 0; index < this.activeCount; index += 1) {
       this.resetParticle(index);
     }
 
@@ -91,7 +109,7 @@ export class ParticleSystem {
     const scaleX = this.width > 0 ? width / this.width : 1;
     const scaleY = this.height > 0 ? height / this.height : 1;
 
-    for (let index = 0; index < this.count; index += 1) {
+    for (let index = 0; index < this.activeCount; index += 1) {
       this.x[index] *= scaleX;
       this.y[index] *= scaleY;
     }
@@ -100,28 +118,98 @@ export class ParticleSystem {
     this.height = height;
 
     if (width === 0) {
-      this.x.fill(0);
+      this.x.fill(0, 0, this.activeCount);
     }
 
     if (height === 0) {
-      this.y.fill(0);
+      this.y.fill(0, 0, this.activeCount);
     }
+  }
+
+  setDensity(density: number): void {
+    this.assertReady();
+
+    if (
+      !Number.isFinite(density) ||
+      density < MIN_DENSITY ||
+      density > MAX_DENSITY
+    ) {
+      throw new RangeError(
+        `Particle density must be between ${MIN_DENSITY} and ${MAX_DENSITY}.`,
+      );
+    }
+
+    const nextCount = Math.max(1, Math.round(this.baseCount * density));
+
+    if (nextCount > this.activeCount) {
+      for (let index = this.activeCount; index < nextCount; index += 1) {
+        this.resetParticle(index);
+      }
+    }
+
+    this.activeCount = nextCount;
+  }
+
+  setSpeed(speed: number): void {
+    this.assertReady();
+
+    if (!Number.isFinite(speed) || speed < 0) {
+      throw new RangeError("Particle speed must be non-negative and finite.");
+    }
+
+    this.speed = speed;
+  }
+
+  setBrightness(brightness: number): void {
+    this.assertReady();
+
+    if (!Number.isFinite(brightness) || brightness <= 0) {
+      throw new RangeError("Brightness must be positive and finite.");
+    }
+
+    this.brightness = brightness;
+  }
+
+  setPalette(palette: ColorPalette): void {
+    this.assertReady();
+
+    if (!Object.hasOwn(COLOR_PALETTES, palette)) {
+      throw new RangeError("Invalid color palette.");
+    }
+
+    this.palette = palette;
+  }
+
+  setPointer(x: number, y: number): void {
+    this.assertReady();
+
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new RangeError("Pointer coordinates must be finite.");
+    }
+
+    this.pointerX = x;
+    this.pointerY = y;
+  }
+
+  clearPointer(): void {
+    this.assertReady();
+
+    this.pointerX = null;
+    this.pointerY = null;
   }
 
   update(deltaSeconds: number): void {
     this.assertReady();
 
     if (!Number.isFinite(deltaSeconds) || deltaSeconds < 0) {
-      throw new RangeError(
-        "Delta time must be a non-negative finite number.",
-      );
+      throw new RangeError("Delta time must be a non-negative finite number.");
     }
 
     if (deltaSeconds === 0) {
       return;
     }
 
-    for (let index = 0; index < this.count; index += 1) {
+    for (let index = 0; index < this.activeCount; index += 1) {
       this.x[index] += this.velocityX[index] * deltaSeconds * this.speed;
       this.y[index] += this.velocityY[index] * deltaSeconds * this.speed;
 
@@ -132,6 +220,7 @@ export class ParticleSystem {
         continue;
       }
 
+      this.applyPointerForce(index, deltaSeconds);
       this.wrapParticle(index);
     }
   }
@@ -139,10 +228,17 @@ export class ParticleSystem {
   render(context: GraphicsRenderContext): void {
     this.assertReady();
 
-    for (let index = 0; index < this.count; index += 1) {
+    const colors = COLOR_PALETTES[this.palette];
+
+    for (let index = 0; index < this.activeCount; index += 1) {
       const remainingLife = this.life[index] / this.maxLife[index];
-      const alpha = Math.min(1, Math.max(0, remainingLife * 1.5));
-      const color = ParticleSystem.COLORS[this.colorIndex[index]];
+
+      const alpha = Math.min(
+        1,
+        Math.max(0, remainingLife * 1.5 * this.brightness),
+      );
+
+      const color = colors[this.colorIndex[index]];
 
       context.drawCircle(
         this.x[index],
@@ -157,7 +253,7 @@ export class ParticleSystem {
   getParticlePosition(index: number): readonly [number, number] {
     this.assertReady();
 
-    if (!Number.isInteger(index) || index < 0 || index >= this.count) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.activeCount) {
       throw new RangeError("Particle index is out of range.");
     }
 
@@ -166,7 +262,7 @@ export class ParticleSystem {
 
   getSnapshot(): ParticleSystemSnapshot {
     return Object.freeze({
-      count: this.count,
+      count: this.activeCount,
       width: this.width,
       height: this.height,
       initialized: this.initialized,
@@ -181,7 +277,43 @@ export class ParticleSystem {
     this.initialized = false;
     this.width = 0;
     this.height = 0;
+    this.pointerX = null;
+    this.pointerY = null;
     this.disposed = true;
+  }
+
+  private applyPointerForce(index: number, deltaSeconds: number): void {
+    if (this.pointerX === null || this.pointerY === null) {
+      return;
+    }
+
+    let directionX = this.x[index] - this.pointerX;
+    let directionY = this.y[index] - this.pointerY;
+
+    const distanceSquared = directionX * directionX + directionY * directionY;
+
+    const radiusSquared = POINTER_RADIUS * POINTER_RADIUS;
+
+    if (distanceSquared >= radiusSquared) {
+      return;
+    }
+
+    let distance = Math.sqrt(distanceSquared);
+
+    if (distance < 0.0001) {
+      const angle = index * GOLDEN_ANGLE;
+
+      directionX = Math.cos(angle);
+      directionY = Math.sin(angle);
+      distance = 1;
+    }
+
+    const falloff = 1 - distance / POINTER_RADIUS;
+    const force = POINTER_FORCE * falloff * falloff;
+    const displacement = force * deltaSeconds;
+
+    this.x[index] += (directionX / distance) * displacement;
+    this.y[index] += (directionY / distance) * displacement;
   }
 
   private resetParticle(index: number): void {
@@ -202,14 +334,13 @@ export class ParticleSystem {
     this.maxLife[index] = lifetime;
 
     this.colorIndex[index] = Math.floor(
-      this.random() * ParticleSystem.COLORS.length,
+      this.random() * COLOR_PALETTES[this.palette].length,
     );
   }
 
   private wrapParticle(index: number): void {
     if (this.width > 0) {
-      this.x[index] =
-        ((this.x[index] % this.width) + this.width) % this.width;
+      this.x[index] = ((this.x[index] % this.width) + this.width) % this.width;
     } else {
       this.x[index] = 0;
     }

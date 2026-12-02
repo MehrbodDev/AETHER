@@ -1,5 +1,6 @@
 import type { GraphicsRenderContext } from "../graphics/GraphicsBackend";
-import type { World } from "../types/world";
+import type { EngineSettings } from "../types/settings";
+import type { World, WorldPointer } from "../types/world";
 
 import { ParticleSystem } from "../particles/ParticleSystem";
 
@@ -56,6 +57,26 @@ export class NebulaWorld implements World {
     }
 
     this.particles.render(context);
+  }
+
+  setPointer(pointer: WorldPointer | null): void {
+    this.assertReady();
+
+    if (pointer === null) {
+      this.particles.clearPointer();
+      return;
+    }
+
+    this.particles.setPointer(pointer.x, pointer.y);
+  }
+
+  setSettings(settings: Readonly<EngineSettings>): void {
+    this.assertReady();
+
+    this.particles.setDensity(settings.particleDensity);
+    this.particles.setSpeed(settings.simulationSpeed);
+    this.particles.setBrightness(settings.brightness);
+    this.particles.setPalette(settings.colorPalette);
   }
 
   dispose(): void {
