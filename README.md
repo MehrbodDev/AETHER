@@ -4,6 +4,8 @@
 
 A living digital universe shaped by light, motion, and interaction. An evolving canvas for generative art.
 
+[![Live Demo](https://img.shields.io/badge/Live-Demo-8A2BE2?style=for-the-badge)](https://mehrboddev.github.io/AETHER/)
+
 [![AETHER CI](https://github.com/MehrbodDev/AETHER/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MehrbodDev/AETHER/actions/workflows/ci.yml)
 
 ## Project Status
