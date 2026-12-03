@@ -23,12 +23,16 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - name: Fetch repository source
+      - name: Download repository source
         run: |
-          git init
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --depth=1 origin "$GITHUB_SHA"
-          git checkout --detach FETCH_HEAD
+          curl --fail --location --retry 3 \
+            "https://codeload.github.com/${GITHUB_REPOSITORY}/tar.gz/${GITHUB_SHA}" \
+            --output "$RUNNER_TEMP/source.tar.gz"
+
+          mkdir -p "$GITHUB_WORKSPACE"
+          tar -xzf "$RUNNER_TEMP/source.tar.gz" \
+            --strip-components=1 \
+            -C "$GITHUB_WORKSPACE"
 
       - name: Verify Node.js and npm
         run: |
