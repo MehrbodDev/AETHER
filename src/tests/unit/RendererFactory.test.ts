@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CanvasRenderer } from "../../engine/graphics/CanvasRenderer";
 import type { GraphicsRenderer } from "../../engine/graphics/GraphicsBackend";
 import { createGraphicsRenderer } from "../../engine/graphics/RendererFactory";
+import { WebGL2Renderer } from "../../engine/graphics/WebGL2Renderer";
 
 function createWebGL2Context(): WebGL2RenderingContext {
   const values = new Map<number, unknown>([
@@ -69,6 +70,17 @@ describe("RendererFactory", () => {
     expect(webgl2RendererFactory).toHaveBeenCalledOnce();
   });
 
+  it("creates the default WebGL2 renderer when WebGL2 is supported", () => {
+    const renderer = createGraphicsRenderer({
+      capabilities: {
+        canvasFactory: createWebGL2Canvas,
+      },
+    });
+
+    expect(renderer).toBeInstanceOf(WebGL2Renderer);
+    expect(renderer.backend).toBe("webgl2");
+  });
+
   it("uses Canvas2D when WebGL2 is unavailable", () => {
     const webgl2RendererFactory = vi.fn(() => createRenderer());
 
@@ -87,7 +99,7 @@ describe("RendererFactory", () => {
     expect(webgl2RendererFactory).not.toHaveBeenCalled();
   });
 
-  it("uses Canvas2D by default", () => {
+  it("uses Canvas2D by default when WebGL2 is unavailable", () => {
     const renderer = createGraphicsRenderer();
 
     expect(renderer).toBeInstanceOf(CanvasRenderer);

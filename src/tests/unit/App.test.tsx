@@ -54,8 +54,9 @@ describe("AETHER application", () => {
 
     const context = createCanvasContext();
 
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
-      context as never,
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      ((contextId: string) =>
+        contextId === "2d" ? context : null) as never,
     );
 
     vi.stubGlobal(

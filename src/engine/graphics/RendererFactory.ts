@@ -1,7 +1,11 @@
-import { CanvasRenderer } from "./CanvasRenderer";
-import type { GraphicsRenderer } from "./GraphicsBackend";
-
 import { detectWebGLCapabilities } from "../core/WebGLCapabilities";
+
+import type { GraphicsRenderer } from "./GraphicsBackend";
+import { CanvasRenderer } from "./CanvasRenderer";
+import {
+  WebGL2Renderer,
+  type WebGL2RendererOptions,
+} from "./WebGL2Renderer";
 
 import type {
   CanvasRendererOptions,
@@ -10,6 +14,7 @@ import type {
 
 export interface RendererFactoryOptions {
   readonly canvasRenderer?: CanvasRendererOptions;
+  readonly webgl2Renderer?: WebGL2RendererOptions;
   readonly webgl2RendererFactory?: () => GraphicsRenderer;
   readonly capabilities?: WebGLCapabilitiesOptions;
 }
@@ -17,12 +22,14 @@ export interface RendererFactoryOptions {
 export function createGraphicsRenderer(
   options: RendererFactoryOptions = {},
 ): GraphicsRenderer {
-  if (options.webgl2RendererFactory) {
-    const capabilities = detectWebGLCapabilities(options.capabilities);
+  const capabilities = detectWebGLCapabilities(options.capabilities);
 
-    if (capabilities.supported && capabilities.version === "webgl2") {
+  if (capabilities.supported && capabilities.version === "webgl2") {
+    if (options.webgl2RendererFactory) {
       return options.webgl2RendererFactory();
     }
+
+    return new WebGL2Renderer(options.webgl2Renderer);
   }
 
   return new CanvasRenderer(options.canvasRenderer);
