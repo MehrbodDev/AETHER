@@ -1,21 +1,23 @@
-
 # AETHER
 
 **An interactive generative art universe.**
 
 A living digital universe shaped by light, motion, and interaction. An evolving canvas for generative art.
 
+[![AETHER CI](https://github.com/MehrbodDev/AETHER/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MehrbodDev/AETHER/actions/workflows/ci.yml)
+
 ## Project Status
 
 AETHER is under active development.
 
-The current implementation includes **NEBULA**, an interactive particle environment powered by a modular graphics engine and Canvas 2D renderer.
+The current implementation includes **NEBULA**, an interactive particle environment powered by a modular graphics engine with automatic WebGL2 and Canvas 2D backend selection.
 
-NEBULA supports real-time particle simulation, mouse and touch interaction, and live environment controls.
+NEBULA supports real-time particle simulation, mouse and touch interaction, configurable environment controls, and live graphics performance monitoring.
 
 ## Implemented Features
 
 ### NEBULA Environment
+
 - Real-time particle simulation
 - Interactive particle behavior
 - Mouse and touch pointer interaction
@@ -29,42 +31,59 @@ NEBULA supports real-time particle simulation, mouse and touch interaction, and 
 - Reset environment settings
 
 ### Graphics Engine
-- Modular graphics engine lifecycle
-- World registration and selection
-- Canvas 2D rendering
-- Responsive canvas resizing
-- Automatic pause and resume on browser visibility changes
-- Graphics performance monitoring
-- Graphics quality and environment settings infrastructure
+
+- Modular engine lifecycle
+- World registration and selection infrastructure
+- **WebGL2 renderer** with shader-based drawing and GPU buffer management
+- **Canvas 2D fallback** when WebGL2 is unavailable
+- Automatic renderer backend selection through `RendererFactory`
 - WebGL capability detection
+- Responsive canvas resizing and pixel-ratio handling
+- Automatic pause and resume on browser visibility changes
+- Real-time performance monitoring, including FPS, frame time, and target FPS
+- Graphics quality and environment settings infrastructure
+- Renderer resource cleanup and disposal
 
 ### Development Infrastructure
-- Automated unit tests
+
+- Automated unit tests with Vitest
 - TypeScript validation
 - ESLint integration
 - Production build pipeline
+- GitHub Actions continuous integration
 
 ## Technology Stack
 
 | Technology | Purpose |
-|---|---|
+| --- | --- |
 | TypeScript | Application logic and type safety |
 | React | User interface |
 | Vite | Development server and build tooling |
-| Canvas 2D | Particle rendering |
+| WebGL2 | GPU-accelerated rendering backend |
+| Canvas 2D | Compatibility fallback renderer |
 | Three.js | Planned advanced 3D rendering |
 | Vitest | Unit testing |
 | ESLint | Code quality |
+| GitHub Actions | Continuous integration |
 
 ## Architecture
 
+The application uses a renderer abstraction so the world and simulation code do not depend directly on a graphics API.
+
 ```text
 AETHER/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 ├── public/
 ├── src/
-│   ├── app/
-│   ├── components/
 │   ├── engine/
+│   │   ├── core/
+│   │   ├── graphics/
+│   │   │   ├── CanvasRenderer.ts
+│   │   │   ├── GraphicsBackend.ts
+│   │   │   ├── RendererFactory.ts
+│   │   │   └── WebGL2Renderer.ts
 │   │   ├── particles/
 │   │   ├── world/
 │   │   └── types/
@@ -78,18 +97,38 @@ AETHER/
 └── vite.config.ts
 ```
 
+Renderer selection:
+
+```text
+                 AETHER APP
+                     |
+               RendererFactory
+                     |
+             Capability Detection
+                /          \
+             WebGL2       Canvas 2D
+                \          /
+              GraphicsRenderer
+                     |
+           GraphicsRenderContext
+                     |
+                WorldManager
+                     |
+                   NEBULA
+```
+
 ## Design Principles
 
 - **Modularity:** Independent and reusable engine components.
-- **Performance:** Efficient rendering and simulation updates.
+- **Performance:** GPU-accelerated rendering with a compatible fallback path.
 - **Interactivity:** Responsive experiences driven by user input.
-- **Scalability:** Architecture designed for additional environments.
-- **Maintainability:** Type-safe code and automated testing.
+- **Scalability:** Architecture designed for additional environments and rendering backends.
+- **Maintainability:** Type-safe code, explicit resource lifecycle management, and automated testing.
 
 ## Worlds
 
 | World | Status | Description |
-|---|---|---|
+| --- | --- | --- |
 | NEBULA | Implemented | Interactive particle universe |
 | FLOW | Planned | Flow-field generative environment |
 | VOID | Planned | Minimal abstract environment |
@@ -125,19 +164,17 @@ npm run dev
 ## Available Scripts
 
 | Command | Description |
-|---|---|
-| `npm run dev` | Start development server |
-| `npm run build` | Create production build |
-| `npm run preview` | Preview production build |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run build` | Create a production build |
+| `npm run preview` | Preview the production build |
 | `npm run lint` | Run ESLint |
 | `npm run typecheck` | Run TypeScript checks |
 | `npm run test` | Run tests in watch mode |
 | `npm run test:run` | Run tests once |
-| `npm run check` | Run project checks |
+| `npm run check` | Run all project quality checks |
 
-## Testing
-
-AETHER uses Vitest for automated unit testing.
+## Testing and Continuous Integration
 
 Run the complete test suite:
 
@@ -145,27 +182,20 @@ Run the complete test suite:
 npm run test:run
 ```
 
-Run TypeScript validation:
+Run the full local quality pipeline:
 
 ```bash
-npm run typecheck
+npm run check
 ```
 
-Run linting:
+The `check` script runs TypeScript validation, ESLint, the unit test suite, and the production build.
 
-```bash
-npm run lint
-```
-
-Create a production build:
-
-```bash
-npm run build
-```
+The GitHub Actions workflow runs `npm run check` on pushes to `main`, pull requests targeting `main`, and manual dispatches. Check the [Actions page](https://github.com/MehrbodDev/AETHER/actions) for the latest workflow results.
 
 ## Roadmap
 
 ### NEBULA
+
 - [x] Real-time particle simulation
 - [x] Mouse interaction
 - [x] Touch interaction
@@ -177,15 +207,22 @@ npm run build
 - [x] Graphics quality control
 - [x] Pause and resume
 - [x] Reset settings
+- [x] Live performance monitoring
 
 ### Graphics Engine
+
 - [x] Modular engine lifecycle
 - [x] World registration infrastructure
 - [x] Responsive rendering
+- [x] Performance monitoring
+- [x] WebGL2 renderer
+- [x] Canvas 2D fallback
+- [x] Automatic renderer backend selection
+- [ ] Batched particle rendering
 - [ ] Advanced rendering pipeline
-- [ ] WebGL rendering implementation
 
 ### Future Worlds
+
 - [ ] FLOW environment
 - [ ] VOID environment
 - [ ] Additional generative systems
