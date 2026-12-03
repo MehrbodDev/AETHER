@@ -1,5 +1,7 @@
 export type GraphicsBackend = "webgl2" | "canvas2d";
 
+export const CIRCLE_INSTANCE_STRIDE = 7;
+
 export interface RendererSize {
   readonly width: number;
   readonly height: number;
@@ -16,6 +18,13 @@ export interface GraphicsRenderContext {
     color: string,
     alpha?: number,
   ): void;
+
+  /**
+   * Draws packed circle instances.
+   * Each instance contains [x, y, radius, red, green, blue, alpha].
+   * RGB and alpha values are normalized to the range 0..1.
+   */
+  drawCircles(instances: Float32Array, count: number): void;
 
   drawLine(
     startX: number,

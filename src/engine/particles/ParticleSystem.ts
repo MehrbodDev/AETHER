@@ -1,4 +1,7 @@
-import type { GraphicsRenderContext } from "../graphics/GraphicsBackend";
+import {
+  CIRCLE_INSTANCE_STRIDE,
+  type GraphicsRenderContext,
+} from "../graphics/GraphicsBackend";
 import type { ColorPalette } from "../types/settings";
 
 export interface ParticleSystemOptions {
@@ -31,12 +34,48 @@ const COLOR_PALETTES: Record<ColorPalette, readonly string[]> = {
   solar: ["#ffd166", "#ff9f68", "#ff7b7b", "#f4d35e", "#fff3c4"],
 };
 
+function parseHexColor(color: string): readonly [number, number, number, number] {
+  const hex = color.replace("#", "");
+
+  if (!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(hex)) {
+    throw new RangeError(`Unsupported palette color: ${color}`);
+  }
+
+  return [
+    Number.parseInt(hex.slice(0, 2), 16) / 255,
+    Number.parseInt(hex.slice(2, 4), 16) / 255,
+    Number.parseInt(hex.slice(4, 6), 16) / 255,
+    hex.length === 8
+      ? Number.parseInt(hex.slice(6, 8), 16) / 255
+      : 1,
+  ];
+}
+
+function createPaletteColorData(
+  colors: readonly string[],
+): Float32Array {
+  const data = new Float32Array(colors.length * 4);
+
+  for (let index = 0; index < colors.length; index += 1) {
+    const [red, green, blue, alpha] = parseHexColor(colors[index]);
+    const offset = index * 4;
+
+    data[offset] = red;
+    data[offset + 1] = green;
+    data[offset + 2] = blue;
+    data[offset + 3] = alpha;
+  }
+
+  return data;
+}
+
 export class ParticleSystem {
   private readonly baseCount: number;
   private readonly capacity: number;
   private speed: number;
   private brightness = 1;
   private palette: ColorPalette = "nebula";
+  private paletteColorData = createPaletteColorData(COLOR_PALETTES.nebula);
   private readonly random: () => number;
 
   private readonly x: Float32Array;
@@ -47,6 +86,7 @@ export class ParticleSystem {
   private readonly life: Float32Array;
   private readonly maxLife: Float32Array;
   private readonly colorIndex: Uint8Array;
+  private readonly renderData: Float32Array;
 
   private activeCount: number;
 
@@ -82,6 +122,9 @@ export class ParticleSystem {
     this.life = new Float32Array(this.capacity);
     this.maxLife = new Float32Array(this.capacity);
     this.colorIndex = new Uint8Array(this.capacity);
+    this.renderData = new Float32Array(
+      this.capacity * CIRCLE_INSTANCE_STRIDE,
+    );
   }
 
   initialize(width: number, height: number): void {
@@ -178,6 +221,7 @@ export class ParticleSystem {
     }
 
     this.palette = palette;
+    this.paletteColorData = createPaletteColorData(COLOR_PALETTES[palette]);
   }
 
   setPointer(x: number, y: number): void {
@@ -228,8 +272,6 @@ export class ParticleSystem {
   render(context: GraphicsRenderContext): void {
     this.assertReady();
 
-    const colors = COLOR_PALETTES[this.palette];
-
     for (let index = 0; index < this.activeCount; index += 1) {
       const remainingLife = this.life[index] / this.maxLife[index];
 
@@ -238,16 +280,24 @@ export class ParticleSystem {
         Math.max(0, remainingLife * 1.5 * this.brightness),
       );
 
-      const color = colors[this.colorIndex[index]];
+      const instanceOffset = index * CIRCLE_INSTANCE_STRIDE;
+      const colorOffset = this.colorIndex[index] * 4;
 
-      context.drawCircle(
-        this.x[index],
-        this.y[index],
-        this.radius[index],
-        color,
-        alpha,
-      );
+      this.renderData[instanceOffset] = this.x[index];
+      this.renderData[instanceOffset + 1] = this.y[index];
+      this.renderData[instanceOffset + 2] = this.radius[index];
+
+      this.renderData[instanceOffset + 3] =
+        this.paletteColorData[colorOffset];
+      this.renderData[instanceOffset + 4] =
+        this.paletteColorData[colorOffset + 1];
+      this.renderData[instanceOffset + 5] =
+        this.paletteColorData[colorOffset + 2];
+      this.renderData[instanceOffset + 6] =
+        alpha * this.paletteColorData[colorOffset + 3];
     }
+
+    context.drawCircles(this.renderData, this.activeCount);
   }
 
   getParticlePosition(index: number): readonly [number, number] {
@@ -291,7 +341,6 @@ export class ParticleSystem {
     let directionY = this.y[index] - this.pointerY;
 
     const distanceSquared = directionX * directionX + directionY * directionY;
-
     const radiusSquared = POINTER_RADIUS * POINTER_RADIUS;
 
     if (distanceSquared >= radiusSquared) {

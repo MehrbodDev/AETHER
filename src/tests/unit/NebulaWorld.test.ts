@@ -2,16 +2,17 @@ import { describe, expect, it, vi } from "vitest";
 
 import { NebulaWorld } from "../../engine/world/NebulaWorld";
 
-import type { GraphicsRenderContext } from "../../engine/graphics/GraphicsBackend";
+import {
+  CIRCLE_INSTANCE_STRIDE,
+  type GraphicsRenderContext,
+} from "../../engine/graphics/GraphicsBackend";
 
-function createContext(
-  width = 800,
-  height = 600,
-): GraphicsRenderContext {
+function createContext(width = 800, height = 600): GraphicsRenderContext {
   return {
     width,
     height,
     drawCircle: vi.fn(),
+    drawCircles: vi.fn(),
     drawLine: vi.fn(),
   };
 }
@@ -27,9 +28,11 @@ describe("NebulaWorld", () => {
     expect(() => world.update(0.016, 16)).not.toThrow();
   });
 
-  it("renders particles through the generic render context", () => {
+  it("renders particles through the generic render context in one batch", () => {
+    const particleCount = 40;
+
     const world = new NebulaWorld({
-      particleCount: 40,
+      particleCount,
       random: () => 0.5,
     });
 
@@ -38,12 +41,23 @@ describe("NebulaWorld", () => {
     world.initialize();
     world.render(context);
 
-    expect(context.drawCircle).toHaveBeenCalledTimes(40);
+    expect(context.drawCircles).toHaveBeenCalledTimes(1);
+    expect(context.drawCircle).not.toHaveBeenCalled();
+
+    const [instances, count] = vi.mocked(context.drawCircles).mock.calls[0];
+
+    expect(count).toBe(particleCount);
+    expect(instances).toBeInstanceOf(Float32Array);
+    expect(instances.length).toBeGreaterThanOrEqual(
+      particleCount * CIRCLE_INSTANCE_STRIDE,
+    );
   });
 
   it("uses particle-specific radius, color and alpha values", () => {
+    const particleCount = 20;
+
     const world = new NebulaWorld({
-      particleCount: 20,
+      particleCount,
       random: () => 0.5,
     });
 
@@ -52,12 +66,37 @@ describe("NebulaWorld", () => {
     world.initialize();
     world.render(context);
 
-    const calls = vi.mocked(context.drawCircle).mock.calls;
+    const [instances, count] = vi.mocked(context.drawCircles).mock.calls[0];
 
-    expect(calls[0][2]).toBeGreaterThan(0);
-    expect(calls[0][3]).toMatch(/^#[0-9a-f]{6}$/i);
-    expect(calls[0][4]).toBeGreaterThan(0);
-    expect(calls[0][4]).toBeLessThanOrEqual(1);
+    expect(count).toBe(particleCount);
+
+    for (let index = 0; index < count; index += 1) {
+      const offset = index * CIRCLE_INSTANCE_STRIDE;
+
+      const x = instances[offset];
+      const y = instances[offset + 1];
+      const radius = instances[offset + 2];
+      const red = instances[offset + 3];
+      const green = instances[offset + 4];
+      const blue = instances[offset + 5];
+      const alpha = instances[offset + 6];
+
+      expect(Number.isFinite(x)).toBe(true);
+      expect(Number.isFinite(y)).toBe(true);
+      expect(radius).toBeGreaterThan(0);
+
+      expect(red).toBeGreaterThanOrEqual(0);
+      expect(red).toBeLessThanOrEqual(1);
+
+      expect(green).toBeGreaterThanOrEqual(0);
+      expect(green).toBeLessThanOrEqual(1);
+
+      expect(blue).toBeGreaterThanOrEqual(0);
+      expect(blue).toBeLessThanOrEqual(1);
+
+      expect(alpha).toBeGreaterThan(0);
+      expect(alpha).toBeLessThanOrEqual(1);
+    }
   });
 
   it("adapts its simulation when the viewport changes", () => {

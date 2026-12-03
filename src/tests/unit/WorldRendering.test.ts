@@ -13,6 +13,7 @@ function createContext(
     width,
     height,
     drawCircle: vi.fn(),
+    drawCircles: vi.fn(),
     drawLine: vi.fn(),
   };
 }

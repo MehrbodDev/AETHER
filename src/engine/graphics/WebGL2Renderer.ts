@@ -1,6 +1,7 @@
-﻿import type {
-  GraphicsRenderContext,
-  GraphicsRenderer,
+import {
+  CIRCLE_INSTANCE_STRIDE,
+  type GraphicsRenderContext,
+  type GraphicsRenderer,
 } from "./GraphicsBackend";
 
 export interface WebGL2RendererOptions {
@@ -18,16 +19,33 @@ interface ParsedColor {
 const DEFAULT_CLEAR_COLOR = "#05060a";
 const DEFAULT_MAX_PIXEL_RATIO = 2;
 const CIRCLE_SEGMENTS = 32;
+const INITIAL_INSTANCE_CAPACITY = 1024;
+const INSTANCE_STRIDE_BYTES =
+  CIRCLE_INSTANCE_STRIDE * Float32Array.BYTES_PER_ELEMENT;
 
 const VERTEX_SHADER_SOURCE = `#version 300 es
 in vec2 a_position;
+in vec3 a_instance;
+in vec4 a_instanceColor;
 
 uniform vec2 u_resolution;
 uniform vec2 u_offset;
 uniform vec2 u_scale;
+uniform bool u_instanced;
+
+out vec4 v_color;
 
 void main() {
-  vec2 position = a_position * u_scale + u_offset;
+  vec2 position;
+
+  if (u_instanced) {
+    position = a_position * a_instance.z + a_instance.xy;
+    v_color = a_instanceColor;
+  } else {
+    position = a_position * u_scale + u_offset;
+    v_color = vec4(1.0);
+  }
+
   vec2 clipPosition = (position / u_resolution) * 2.0 - 1.0;
 
   gl_Position = vec4(clipPosition.x, -clipPosition.y, 0.0, 1.0);
@@ -38,11 +56,14 @@ const FRAGMENT_SHADER_SOURCE = `#version 300 es
 precision highp float;
 
 uniform vec4 u_color;
+uniform bool u_instanced;
+
+in vec4 v_color;
 
 out vec4 fragmentColor;
 
 void main() {
-  fragmentColor = u_color;
+  fragmentColor = u_instanced ? v_color : u_color;
 }
 `;
 
@@ -99,12 +120,19 @@ export class WebGL2Renderer implements GraphicsRenderer {
   private program: WebGLProgram | null = null;
   private circleBuffer: WebGLBuffer | null = null;
   private lineBuffer: WebGLBuffer | null = null;
+  private instanceBuffer: WebGLBuffer | null = null;
 
   private attributeLocation = -1;
+  private instanceLocation = -1;
+  private instanceColorLocation = -1;
+
   private resolutionLocation: WebGLUniformLocation | null = null;
   private offsetLocation: WebGLUniformLocation | null = null;
   private scaleLocation: WebGLUniformLocation | null = null;
   private colorLocation: WebGLUniformLocation | null = null;
+  private instancedLocation: WebGLUniformLocation | null = null;
+
+  private instanceCapacity = INITIAL_INSTANCE_CAPACITY;
 
   private logicalWidth = 0;
   private logicalHeight = 0;
@@ -136,7 +164,8 @@ export class WebGL2Renderer implements GraphicsRenderer {
       this.gl !== null &&
       this.program !== null &&
       this.circleBuffer !== null &&
-      this.lineBuffer !== null
+      this.lineBuffer !== null &&
+      this.instanceBuffer !== null
     );
   }
 
@@ -182,6 +211,7 @@ export class WebGL2Renderer implements GraphicsRenderer {
     let program: WebGLProgram | null = null;
     let circleBuffer: WebGLBuffer | null = null;
     let lineBuffer: WebGLBuffer | null = null;
+    let instanceBuffer: WebGLBuffer | null = null;
 
     try {
       vertexShader = this.compileShader(
@@ -224,6 +254,16 @@ export class WebGL2Renderer implements GraphicsRenderer {
         "a_position",
       );
 
+      const instanceLocation = gl.getAttribLocation(
+        program,
+        "a_instance",
+      );
+
+      const instanceColorLocation = gl.getAttribLocation(
+        program,
+        "a_instanceColor",
+      );
+
       const resolutionLocation = gl.getUniformLocation(
         program,
         "u_resolution",
@@ -244,20 +284,29 @@ export class WebGL2Renderer implements GraphicsRenderer {
         "u_color",
       );
 
+      const instancedLocation = gl.getUniformLocation(
+        program,
+        "u_instanced",
+      );
+
       if (
         attributeLocation < 0 ||
+        instanceLocation < 0 ||
+        instanceColorLocation < 0 ||
         resolutionLocation === null ||
         offsetLocation === null ||
         scaleLocation === null ||
-        colorLocation === null
+        colorLocation === null ||
+        instancedLocation === null
       ) {
         throw new Error("Failed to resolve WebGL2 shader variables.");
       }
 
       circleBuffer = gl.createBuffer();
       lineBuffer = gl.createBuffer();
+      instanceBuffer = gl.createBuffer();
 
-      if (!circleBuffer || !lineBuffer) {
+      if (!circleBuffer || !lineBuffer || !instanceBuffer) {
         throw new Error("Failed to allocate WebGL2 geometry buffers.");
       }
 
@@ -281,6 +330,37 @@ export class WebGL2Renderer implements GraphicsRenderer {
         0,
       );
 
+      gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        INITIAL_INSTANCE_CAPACITY * INSTANCE_STRIDE_BYTES,
+        gl.DYNAMIC_DRAW,
+      );
+
+      gl.enableVertexAttribArray(instanceLocation);
+      gl.vertexAttribPointer(
+        instanceLocation,
+        3,
+        gl.FLOAT,
+        false,
+        INSTANCE_STRIDE_BYTES,
+        0,
+      );
+      gl.vertexAttribDivisor(instanceLocation, 1);
+
+      gl.enableVertexAttribArray(instanceColorLocation);
+      gl.vertexAttribPointer(
+        instanceColorLocation,
+        4,
+        gl.FLOAT,
+        false,
+        INSTANCE_STRIDE_BYTES,
+        3 * Float32Array.BYTES_PER_ELEMENT,
+      );
+      gl.vertexAttribDivisor(instanceColorLocation, 1);
+
+      gl.uniform1i(instancedLocation, 0);
+
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.disable(gl.DEPTH_TEST);
@@ -297,12 +377,19 @@ export class WebGL2Renderer implements GraphicsRenderer {
       this.program = program;
       this.circleBuffer = circleBuffer;
       this.lineBuffer = lineBuffer;
+      this.instanceBuffer = instanceBuffer;
 
       this.attributeLocation = attributeLocation;
+      this.instanceLocation = instanceLocation;
+      this.instanceColorLocation = instanceColorLocation;
+
       this.resolutionLocation = resolutionLocation;
       this.offsetLocation = offsetLocation;
       this.scaleLocation = scaleLocation;
       this.colorLocation = colorLocation;
+      this.instancedLocation = instancedLocation;
+
+      this.instanceCapacity = INITIAL_INSTANCE_CAPACITY;
 
       this.resize(canvas.width, canvas.height, 1);
     } catch (error) {
@@ -322,6 +409,10 @@ export class WebGL2Renderer implements GraphicsRenderer {
         gl.deleteBuffer(lineBuffer);
       }
 
+      if (instanceBuffer) {
+        gl.deleteBuffer(instanceBuffer);
+      }
+
       if (program) {
         gl.deleteProgram(program);
       }
@@ -331,6 +422,7 @@ export class WebGL2Renderer implements GraphicsRenderer {
       this.program = null;
       this.circleBuffer = null;
       this.lineBuffer = null;
+      this.instanceBuffer = null;
 
       throw error;
     }
@@ -422,6 +514,7 @@ export class WebGL2Renderer implements GraphicsRenderer {
     const colorValue = parseHexColor(color);
 
     gl.useProgram(this.program);
+    gl.uniform1i(this.instancedLocation, 0);
 
     gl.uniform2f(this.offsetLocation, x, y);
     gl.uniform2f(this.scaleLocation, radius, radius);
@@ -449,6 +542,128 @@ export class WebGL2Renderer implements GraphicsRenderer {
       gl.TRIANGLE_FAN,
       0,
       CIRCLE_SEGMENTS + 2,
+    );
+  }
+
+  drawCircles(instances: Float32Array, count: number): void {
+    this.assertNotDisposed();
+    this.assertInitialized();
+
+    if (
+      !(instances instanceof Float32Array) ||
+      !Number.isInteger(count) ||
+      count < 0 ||
+      instances.length < count * CIRCLE_INSTANCE_STRIDE
+    ) {
+      throw new RangeError("Circle instance data or count is invalid.");
+    }
+
+    if (count === 0) {
+      return;
+    }
+
+    const requiredLength = count * CIRCLE_INSTANCE_STRIDE;
+
+    for (let index = 0; index < count; index += 1) {
+      const offset = index * CIRCLE_INSTANCE_STRIDE;
+
+      const x = instances[offset];
+      const y = instances[offset + 1];
+      const radius = instances[offset + 2];
+      const red = instances[offset + 3];
+      const green = instances[offset + 4];
+      const blue = instances[offset + 5];
+      const alpha = instances[offset + 6];
+
+      if (
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        !Number.isFinite(radius) ||
+        radius < 0 ||
+        !Number.isFinite(red) ||
+        !Number.isFinite(green) ||
+        !Number.isFinite(blue) ||
+        !Number.isFinite(alpha) ||
+        red < 0 || red > 1 ||
+        green < 0 || green > 1 ||
+        blue < 0 || blue > 1 ||
+        alpha < 0 || alpha > 1
+      ) {
+        throw new RangeError("Circle instance values are invalid.");
+      }
+    }
+
+    const gl = this.gl as WebGL2RenderingContext;
+
+    if (count > this.instanceCapacity) {
+      let nextCapacity = this.instanceCapacity;
+
+      while (nextCapacity < count) {
+        nextCapacity *= 2;
+      }
+
+      this.instanceCapacity = nextCapacity;
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        this.instanceCapacity * INSTANCE_STRIDE_BYTES,
+        gl.DYNAMIC_DRAW,
+      );
+    } else {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuffer);
+    }
+
+    gl.bufferSubData(
+      gl.ARRAY_BUFFER,
+      0,
+      instances,
+      0,
+      requiredLength,
+    );
+
+    gl.useProgram(this.program);
+    gl.uniform1i(this.instancedLocation, 1);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.circleBuffer);
+    gl.vertexAttribPointer(
+      this.attributeLocation,
+      2,
+      gl.FLOAT,
+      false,
+      0,
+      0,
+    );
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuffer);
+
+    gl.vertexAttribPointer(
+      this.instanceLocation,
+      3,
+      gl.FLOAT,
+      false,
+      INSTANCE_STRIDE_BYTES,
+      0,
+    );
+
+    gl.vertexAttribDivisor(this.instanceLocation, 1);
+
+    gl.vertexAttribPointer(
+      this.instanceColorLocation,
+      4,
+      gl.FLOAT,
+      false,
+      INSTANCE_STRIDE_BYTES,
+      3 * Float32Array.BYTES_PER_ELEMENT,
+    );
+
+    gl.vertexAttribDivisor(this.instanceColorLocation, 1);
+
+    gl.drawArraysInstanced(
+      gl.TRIANGLE_FAN,
+      0,
+      CIRCLE_SEGMENTS + 2,
+      count,
     );
   }
 
@@ -515,6 +730,7 @@ export class WebGL2Renderer implements GraphicsRenderer {
     const colorValue = parseHexColor(color);
 
     gl.useProgram(this.program);
+    gl.uniform1i(this.instancedLocation, 0);
 
     gl.uniform2f(this.offsetLocation, 0, 0);
     gl.uniform2f(this.scaleLocation, 1, 1);
@@ -561,6 +777,10 @@ export class WebGL2Renderer implements GraphicsRenderer {
         this.gl.deleteBuffer(this.lineBuffer);
       }
 
+      if (this.instanceBuffer) {
+        this.gl.deleteBuffer(this.instanceBuffer);
+      }
+
       if (this.program) {
         this.gl.deleteProgram(this.program);
       }
@@ -571,6 +791,7 @@ export class WebGL2Renderer implements GraphicsRenderer {
     this.program = null;
     this.circleBuffer = null;
     this.lineBuffer = null;
+    this.instanceBuffer = null;
 
     this.logicalWidth = 0;
     this.logicalHeight = 0;

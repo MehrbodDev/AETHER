@@ -1,7 +1,11 @@
+
 import { describe, expect, it, vi } from "vitest";
 
 import { ParticleSystem } from "../../engine/particles/ParticleSystem";
-import type { GraphicsRenderContext } from "../../engine/graphics/GraphicsBackend";
+import {
+  CIRCLE_INSTANCE_STRIDE,
+  type GraphicsRenderContext,
+} from "../../engine/graphics/GraphicsBackend";
 
 function createRandom(): () => number {
   let value = 0;
@@ -17,6 +21,7 @@ function createContext(): GraphicsRenderContext {
     width: 800,
     height: 600,
     drawCircle: vi.fn(),
+    drawCircles: vi.fn(),
     drawLine: vi.fn(),
   };
 }
@@ -120,9 +125,11 @@ describe("ParticleSystem", () => {
     expect(afterY).toBeCloseTo(beforeY * 3);
   });
 
-  it("renders all particles using their visual properties", () => {
+  it("renders all particles in a single batch using their visual properties", () => {
+    const particleCount = 12;
+
     const system = new ParticleSystem({
-      count: 12,
+      count: particleCount,
       random: createRandom(),
     });
 
@@ -131,15 +138,44 @@ describe("ParticleSystem", () => {
     system.initialize(800, 600);
     system.render(context);
 
-    expect(context.drawCircle).toHaveBeenCalledTimes(12);
+    expect(context.drawCircles).toHaveBeenCalledTimes(1);
+    expect(context.drawCircle).not.toHaveBeenCalled();
 
-    const firstCall = vi.mocked(context.drawCircle).mock.calls[0];
+    const [instances, count] = vi.mocked(context.drawCircles).mock.calls[0];
 
-    expect(firstCall).toHaveLength(5);
-    expect(firstCall[2]).toBeGreaterThan(0);
-    expect(firstCall[3]).toMatch(/^#[0-9a-f]{6}$/i);
-    expect(firstCall[4]).toBeGreaterThan(0);
-    expect(firstCall[4]).toBeLessThanOrEqual(1);
+    expect(count).toBe(particleCount);
+    expect(instances).toBeInstanceOf(Float32Array);
+    expect(instances.length).toBeGreaterThanOrEqual(
+      particleCount * CIRCLE_INSTANCE_STRIDE,
+    );
+
+    for (let index = 0; index < particleCount; index += 1) {
+      const offset = index * CIRCLE_INSTANCE_STRIDE;
+
+      const x = instances[offset];
+      const y = instances[offset + 1];
+      const radius = instances[offset + 2];
+      const red = instances[offset + 3];
+      const green = instances[offset + 4];
+      const blue = instances[offset + 5];
+      const alpha = instances[offset + 6];
+
+      expect(Number.isFinite(x)).toBe(true);
+      expect(Number.isFinite(y)).toBe(true);
+      expect(radius).toBeGreaterThan(0);
+
+      expect(red).toBeGreaterThanOrEqual(0);
+      expect(red).toBeLessThanOrEqual(1);
+
+      expect(green).toBeGreaterThanOrEqual(0);
+      expect(green).toBeLessThanOrEqual(1);
+
+      expect(blue).toBeGreaterThanOrEqual(0);
+      expect(blue).toBeLessThanOrEqual(1);
+
+      expect(alpha).toBeGreaterThan(0);
+      expect(alpha).toBeLessThanOrEqual(1);
+    }
   });
 
   it("requires initialization before rendering", () => {

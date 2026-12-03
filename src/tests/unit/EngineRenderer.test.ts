@@ -69,6 +69,7 @@ function createRenderer() {
       width: 800,
       height: 600,
       drawCircle: vi.fn(),
+    drawCircles: vi.fn(),
       drawLine: vi.fn(),
     })),
 

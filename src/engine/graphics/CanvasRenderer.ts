@@ -1,8 +1,9 @@
 import type { CanvasRendererOptions } from "../types/graphics";
 
-import type {
-  GraphicsRenderContext,
-  GraphicsRenderer,
+import {
+  CIRCLE_INSTANCE_STRIDE,
+  type GraphicsRenderContext,
+  type GraphicsRenderer,
 } from "./GraphicsBackend";
 
 const DEFAULT_CLEAR_COLOR = "#05060a";
@@ -168,6 +169,61 @@ export class CanvasRenderer implements GraphicsRenderer {
     context.globalAlpha = alpha;
     context.fill();
     context.globalAlpha = 1;
+  }
+
+  drawCircles(instances: Float32Array, count: number): void {
+    this.assertNotDisposed();
+
+    if (
+      !Number.isInteger(count) ||
+      count < 0 ||
+      instances.length < count * CIRCLE_INSTANCE_STRIDE
+    ) {
+      throw new RangeError("Circle instance data or count is invalid.");
+    }
+
+    const context = this.context;
+
+    for (let index = 0; index < count; index += 1) {
+      const offset = index * CIRCLE_INSTANCE_STRIDE;
+
+      const x = instances[offset];
+      const y = instances[offset + 1];
+      const radius = instances[offset + 2];
+      const red = instances[offset + 3];
+      const green = instances[offset + 4];
+      const blue = instances[offset + 5];
+      const alpha = instances[offset + 6];
+
+      if (
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        !Number.isFinite(radius) ||
+        radius < 0 ||
+        !Number.isFinite(red) ||
+        !Number.isFinite(green) ||
+        !Number.isFinite(blue) ||
+        !Number.isFinite(alpha) ||
+        red < 0 || red > 1 ||
+        green < 0 || green > 1 ||
+        blue < 0 || blue > 1 ||
+        alpha < 0 || alpha > 1
+      ) {
+        throw new RangeError("Circle instance values are invalid.");
+      }
+
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.fillStyle =
+        `rgb(${red * 255} ${green * 255} ${blue * 255})`;
+      context.globalAlpha = alpha;
+
+      try {
+        context.fill();
+      } finally {
+        context.globalAlpha = 1;
+      }
+    }
   }
 
   drawLine(
