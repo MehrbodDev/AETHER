@@ -12,7 +12,7 @@ AETHER is under active development.
 
 The current implementation includes **NEBULA**, an interactive particle environment powered by a modular graphics engine with automatic WebGL2 and Canvas 2D backend selection.
 
-NEBULA supports real-time particle simulation, mouse and touch interaction, configurable environment controls, and live graphics performance monitoring.
+NEBULA supports real-time particle simulation, mouse and touch interaction, configurable environment controls, live graphics performance monitoring, and batched particle rendering.
 
 ## Implemented Features
 
@@ -35,7 +35,8 @@ NEBULA supports real-time particle simulation, mouse and touch interaction, conf
 - Modular engine lifecycle
 - World registration and selection infrastructure
 - **WebGL2 renderer** with shader-based drawing and GPU buffer management
-- **Canvas 2D fallback** when WebGL2 is unavailable
+- **Batched particle rendering** using packed instance data and WebGL2 instanced draw calls
+- **Canvas 2D fallback** implementing the same batch-rendering interface
 - Automatic renderer backend selection through `RendererFactory`
 - WebGL capability detection
 - Responsive canvas resizing and pixel-ratio handling
@@ -68,7 +69,7 @@ NEBULA supports real-time particle simulation, mouse and touch interaction, conf
 
 ## Architecture
 
-The application uses a renderer abstraction so the world and simulation code do not depend directly on a graphics API.
+The application uses a renderer abstraction so the world and simulation code do not depend directly on a graphics API. Particle data is packed into a shared instance format and submitted through the renderer interface. WebGL2 uses instanced drawing, while Canvas 2D provides a compatible fallback implementation.
 
 ```text
 AETHER/
@@ -97,7 +98,7 @@ AETHER/
 └── vite.config.ts
 ```
 
-Renderer selection:
+Renderer selection and rendering flow:
 
 ```text
                  AETHER APP
@@ -112,6 +113,8 @@ Renderer selection:
                      |
            GraphicsRenderContext
                      |
+             Batched Particle Data
+                     |
                 WorldManager
                      |
                    NEBULA
@@ -120,7 +123,7 @@ Renderer selection:
 ## Design Principles
 
 - **Modularity:** Independent and reusable engine components.
-- **Performance:** GPU-accelerated rendering with a compatible fallback path.
+- **Performance:** GPU-accelerated rendering with a compatible fallback path and batched particle submission.
 - **Interactivity:** Responsive experiences driven by user input.
 - **Scalability:** Architecture designed for additional environments and rendering backends.
 - **Maintainability:** Type-safe code, explicit resource lifecycle management, and automated testing.
@@ -218,7 +221,7 @@ The GitHub Actions workflow runs `npm run check` on pushes to `main`, pull reque
 - [x] WebGL2 renderer
 - [x] Canvas 2D fallback
 - [x] Automatic renderer backend selection
-- [ ] Batched particle rendering
+- [x] Batched particle rendering
 - [ ] Advanced rendering pipeline
 
 ### Future Worlds
