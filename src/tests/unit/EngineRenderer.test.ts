@@ -65,6 +65,13 @@ function createRenderer() {
 
     clear: vi.fn(),
 
+    getRenderContext: vi.fn(() => ({
+      width: 800,
+      height: 600,
+      drawCircle: vi.fn(),
+      drawLine: vi.fn(),
+    })),
+
     dispose: vi.fn(() => {
       initialized = false;
     }),

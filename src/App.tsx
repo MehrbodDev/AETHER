@@ -8,7 +8,7 @@ import {
 
 import { Engine } from "./engine/core/Engine";
 import { SettingsStore } from "./engine/core/SettingsStore";
-import { CanvasRenderer } from "./engine/graphics/CanvasRenderer";
+import { createGraphicsRenderer } from "./engine/graphics/RendererFactory";
 import {
   COLOR_PALETTES,
   GRAPHICS_QUALITIES,
@@ -143,9 +143,11 @@ function App() {
       return;
     }
 
-    const renderer = new CanvasRenderer({
-      clearColor: "#05060a",
-      maxPixelRatio: 2,
+    const renderer = createGraphicsRenderer({
+      canvasRenderer: {
+        clearColor: "#05060a",
+        maxPixelRatio: 2,
+      },
     });
 
     const worldManager = new WorldManager();
@@ -325,14 +327,7 @@ function App() {
         },
 
         render: (activeRenderer) => {
-          const context = activeRenderer.getRenderContext?.();
-
-          if (!context) {
-            throw new Error(
-              "The active renderer does not provide a render context.",
-            );
-          }
-
+          const context = activeRenderer.getRenderContext();
           worldManager.render(context);
         },
 

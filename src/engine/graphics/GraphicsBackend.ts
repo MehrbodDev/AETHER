@@ -38,7 +38,7 @@ export interface GraphicsRenderer {
 
   clear(): void;
 
-  getRenderContext?(): GraphicsRenderContext;
+  getRenderContext(): GraphicsRenderContext;
 
   dispose(): void;
 }
